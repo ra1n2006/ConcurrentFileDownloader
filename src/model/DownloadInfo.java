@@ -10,4 +10,8 @@ public class DownloadInfo {
         this.url = url;
         this.status = status;
     }
+
+    public String getUrl() {
+        return url;
+    }
 }

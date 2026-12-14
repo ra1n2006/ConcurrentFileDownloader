@@ -9,6 +9,7 @@ public class DownloadInfo {
     private DownloadStatus status;
     private volatile long totalBytes;
     private final AtomicLong downloadedBytes = new AtomicLong();
+    private String errorMsg;
 
     public DownloadInfo(int id, String url, DownloadStatus status) {
         this.id = id;
@@ -28,6 +29,10 @@ public class DownloadInfo {
         downloadedBytes.addAndGet(n);
     }
 
+    public void setDownloadedBytes(long n) {
+        downloadedBytes.set(n);
+    }
+
     public long getDownloadedBytes() {
         return downloadedBytes.get();
     }
@@ -42,5 +47,13 @@ public class DownloadInfo {
 
     public void setStatus(DownloadStatus downloadStatus) {
         this.status = downloadStatus;
+    }
+
+    public DownloadStatus getStatus() {
+        return status;
+    }
+
+    public void setErrorMsg(String errorMsg) {
+        this.errorMsg = errorMsg;
     }
 }

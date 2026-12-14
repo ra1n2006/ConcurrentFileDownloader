@@ -1,5 +1,6 @@
 package thread;
 
+import exception.HttpStatusException;
 import model.DownloadInfo;
 import model.DownloadStatus;
 
@@ -23,6 +24,7 @@ public class DownloadTask implements Callable<DownloadInfo> {
             .followRedirects(HttpClient.Redirect.NORMAL)
             .connectTimeout(Duration.ofSeconds(10))
             .build();
+    private static final int MAX_ATTEMPTS = 3;
 
     public DownloadTask(DownloadInfo info, Path path) {
         this.info = info;
@@ -33,12 +35,16 @@ public class DownloadTask implements Callable<DownloadInfo> {
     public DownloadInfo call() {
         info.setStatus(DownloadStatus.RUNNING);
         try {
-            download();
+            downloadWithRetry();
             info.setStatus(DownloadStatus.COMPLETED);
         } catch (InterruptedException e) {
             info.setStatus(DownloadStatus.INTERRUPTED);
             Thread.currentThread().interrupt();
         } catch (IOException e) {
+            info.setErrorMsg(e.getMessage());
+            info.setStatus(DownloadStatus.FAILED);
+        } catch (RuntimeException e) {
+            info.setErrorMsg(e.toString());
             info.setStatus(DownloadStatus.FAILED);
         }
         return info;
@@ -50,7 +56,7 @@ public class DownloadTask implements Callable<DownloadInfo> {
         return name.isBlank() ? "download_" + info.getId() : name;
     }
 
-    public HttpResponse<InputStream> establishConnection()  throws IOException, InterruptedException {
+    private HttpResponse<InputStream> establishConnection() throws IOException, InterruptedException {
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(info.getUrl()))
                 .timeout(Duration.ofSeconds(30))
@@ -66,32 +72,74 @@ public class DownloadTask implements Callable<DownloadInfo> {
         }
 
         response.body().close();
-        throw new IOException("Ошибка при установлении соединения" + response.statusCode());
+        throw new HttpStatusException(response.statusCode());
     }
 
     public void download() throws IOException, InterruptedException {
-        HttpResponse<InputStream> response = establishConnection();
-
         Files.createDirectories(path);
+        HttpResponse<InputStream> response = establishConnection();
         Path target = path.resolve(parseFileName());
-        InputStream inputStream = response.body();
-        OutputStream outputStream = Files.newOutputStream(target);
-        byte[] chunks = new byte[16 * 1024];
-        while (true) {
-            int bytesRead = inputStream.read(chunks);
 
-            if (bytesRead == -1) {
-                break;
+        try (InputStream inputStream = response.body();
+             OutputStream outputStream = Files.newOutputStream(target)) {
+
+            byte[] chunks = new byte[16 * 1024];
+            while (true) {
+                int bytesRead = inputStream.read(chunks);
+                if (bytesRead == -1) {
+                    break;
+                }
+                if (Thread.currentThread().isInterrupted()) {
+                    throw new InterruptedException();
+                }
+                outputStream.write(chunks, 0, bytesRead);
+                info.addDownloadedBytes(bytesRead);
             }
 
-            if (Thread.currentThread().isInterrupted()) {
-                throw new InterruptedException();
+            long total = info.getTotalBytes();
+            if (total >= 0 && info.getDownloadedBytes() != total) {
+                throw new IOException("Файл скачан не полностью");
             }
 
-            outputStream.write(chunks, 0, bytesRead);
-
-            info.addDownloadedBytes(bytesRead);
+        } catch (IOException | InterruptedException e) {
+            Files.deleteIfExists(target);
+            throw e;
         }
+    }
 
+    private static boolean isTemporary(IOException e) {
+        if (e instanceof HttpStatusException statusError) {
+            return statusError.isTemporary();
+        }
+        return true;
+    }
+
+    public void downloadWithRetry() throws IOException, InterruptedException {
+        int attempt = 0;
+
+        while (true) {
+            attempt++;
+            info.setDownloadedBytes(0);
+
+            try {
+                download();
+                return;
+            } catch (IOException e) {
+                if (Thread.currentThread().isInterrupted()) {
+                    throw new InterruptedException();
+                }
+                boolean errorIsTemporary = isTemporary(e);
+                boolean attemptsLeft = attempt < MAX_ATTEMPTS;
+
+                if (!errorIsTemporary || !attemptsLeft) {
+                    throw e;
+                }
+
+                long pauseMs = 1000L * attempt;
+                System.out.println("Не удалось скачать файл по причине: " + e.getMessage()
+                        + "\nПовтор через " + pauseMs / 1000 + " с");
+                Thread.sleep(pauseMs);
+            }
+        }
     }
 }

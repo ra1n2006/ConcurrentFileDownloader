@@ -3,6 +3,7 @@ package model;
 public enum DownloadStatus {
     RUNNING,
     COMPLETED,
+    INTERRUPTED,
     FAILED;
 
     public boolean finished() {

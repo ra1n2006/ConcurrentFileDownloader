@@ -36,7 +36,7 @@ public class DownloadTask implements Callable<DownloadInfo> {
             download();
             info.setStatus(DownloadStatus.COMPLETED);
         } catch (InterruptedException e) {
-            info.setStatus(DownloadStatus.FAILED);
+            info.setStatus(DownloadStatus.INTERRUPTED);
             Thread.currentThread().interrupt();
         } catch (IOException e) {
             info.setStatus(DownloadStatus.FAILED);

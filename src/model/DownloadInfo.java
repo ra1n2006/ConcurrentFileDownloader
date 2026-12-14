@@ -2,15 +2,7 @@ package model;
 
 import java.util.concurrent.atomic.AtomicLong;
 
-enum DownloadStatus {
-    RUNNING,
-    COMPLETED,
-    FAILED;
 
-    public boolean finished() {
-        return this == COMPLETED || this == FAILED;
-    }
-}
 public class DownloadInfo {
     private int id;
     private String url;
@@ -24,7 +16,31 @@ public class DownloadInfo {
         this.status = status;
     }
 
+    public int getId() {
+        return id;
+    }
+
     public String getUrl() {
         return url;
+    }
+
+    public void addDownloadedBytes(long n) {
+        downloadedBytes.addAndGet(n);
+    }
+
+    public long getDownloadedBytes() {
+        return downloadedBytes.get();
+    }
+
+    public void setTotalBytes(long totalBytes) {
+        this.totalBytes = totalBytes;
+    }
+
+    public long getTotalBytes() {
+        return totalBytes;
+    }
+
+    public void setStatus(DownloadStatus downloadStatus) {
+        this.status = downloadStatus;
     }
 }

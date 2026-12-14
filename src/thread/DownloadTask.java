@@ -1,34 +1,53 @@
 package thread;
 
 import model.DownloadInfo;
+import model.DownloadStatus;
 
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
+import java.nio.file.Files;
 import java.time.Duration;
 import java.net.http.HttpResponse;
 import java.nio.file.Path;
+import java.util.concurrent.Callable;
 
-public class DownloadTask {
+public class DownloadTask implements Callable<DownloadInfo> {
 
     private DownloadInfo info;
-    private String path;
+    private Path path;
     private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
             .followRedirects(HttpClient.Redirect.NORMAL)
             .connectTimeout(Duration.ofSeconds(10))
             .build();
 
-    public DownloadTask(DownloadInfo info, String path) {
+    public DownloadTask(DownloadInfo info, Path path) {
         this.info = info;
         this.path = path;
     }
 
-    private void parseFileName() {
+    @Override
+    public DownloadInfo call() {
+        info.setStatus(DownloadStatus.RUNNING);
+        try {
+            download();
+            info.setStatus(DownloadStatus.COMPLETED);
+        } catch (InterruptedException e) {
+            info.setStatus(DownloadStatus.FAILED);
+            Thread.currentThread().interrupt();
+        } catch (IOException e) {
+            info.setStatus(DownloadStatus.FAILED);
+        }
+        return info;
+    }
 
+    private String parseFileName() {
+        String path = URI.create(info.getUrl()).getPath();
+        String name = (path == null) ? "" : path.substring(path.lastIndexOf('/') + 1);
+        return name.isBlank() ? "download_" + info.getId() : name;
     }
 
     public HttpResponse<InputStream> establishConnection()  throws IOException, InterruptedException {
@@ -42,7 +61,7 @@ public class DownloadTask {
                 HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofInputStream());
 
         if (response.statusCode() == 200) {
-            // setTotalBytes
+            info.setTotalBytes(response.headers().firstValueAsLong("Content-Length").orElse(-1));
             return response;
         }
 
@@ -52,8 +71,11 @@ public class DownloadTask {
 
     public void download() throws IOException, InterruptedException {
         HttpResponse<InputStream> response = establishConnection();
+
+        Files.createDirectories(path);
+        Path target = path.resolve(parseFileName());
         InputStream inputStream = response.body();
-        OutputStream outputStream = new FileOutputStream(path);
+        OutputStream outputStream = Files.newOutputStream(target);
         byte[] chunks = new byte[16 * 1024];
         while (true) {
             int bytesRead = inputStream.read(chunks);

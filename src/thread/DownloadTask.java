@@ -33,19 +33,21 @@ public class DownloadTask implements Callable<DownloadInfo> {
 
     @Override
     public DownloadInfo call() {
-        info.setStatus(DownloadStatus.RUNNING);
+        if (!info.transition(DownloadStatus.PENDING, DownloadStatus.RUNNING)) {
+            return info; // отменена до старта
+        }
         try {
             downloadWithRetry();
-            info.setStatus(DownloadStatus.COMPLETED);
+            info.transition(DownloadStatus.RUNNING, DownloadStatus.COMPLETED);
         } catch (InterruptedException e) {
-            info.setStatus(DownloadStatus.INTERRUPTED);
+            info.transition(DownloadStatus.RUNNING, DownloadStatus.CANCELLED);
             Thread.currentThread().interrupt();
         } catch (IOException e) {
             info.setErrorMsg(e.getMessage());
-            info.setStatus(DownloadStatus.FAILED);
+            info.transition(DownloadStatus.RUNNING, DownloadStatus.FAILED);
         } catch (RuntimeException e) {
             info.setErrorMsg(e.toString());
-            info.setStatus(DownloadStatus.FAILED);
+            info.transition(DownloadStatus.RUNNING, DownloadStatus.FAILED);
         }
         return info;
     }

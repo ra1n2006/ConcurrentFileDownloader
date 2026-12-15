@@ -1,12 +1,13 @@
 package model;
 
 public enum DownloadStatus {
+    PENDING,
     RUNNING,
     COMPLETED,
-    INTERRUPTED,
+    CANCELLED,
     FAILED;
 
     public boolean finished() {
-        return this == COMPLETED || this == FAILED;
+        return this == COMPLETED || this == FAILED || this == CANCELLED;
     }
 }

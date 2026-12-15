@@ -1,20 +1,21 @@
 package model;
 
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 
 
 public class DownloadInfo {
     private int id;
     private String url;
-    private DownloadStatus status;
+    private final AtomicReference<DownloadStatus> status;
     private volatile long totalBytes;
     private final AtomicLong downloadedBytes = new AtomicLong();
-    private String errorMsg;
+    private volatile String errorMsg;
 
     public DownloadInfo(int id, String url, DownloadStatus status) {
         this.id = id;
         this.url = url;
-        this.status = status;
+        this.status = new AtomicReference<>(status);
     }
 
     public int getId() {
@@ -45,12 +46,13 @@ public class DownloadInfo {
         return totalBytes;
     }
 
-    public void setStatus(DownloadStatus downloadStatus) {
-        this.status = downloadStatus;
+    /** Атомарный переход: меняет статус, только если сейчас он равен from. */
+    public boolean transition(DownloadStatus from, DownloadStatus to) {
+        return status.compareAndSet(from, to);
     }
 
     public DownloadStatus getStatus() {
-        return status;
+        return status.get();
     }
 
     public void setErrorMsg(String errorMsg) {

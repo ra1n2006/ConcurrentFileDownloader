@@ -34,8 +34,11 @@ public class DownloadTask implements Callable<DownloadInfo> {
     @Override
     public DownloadInfo call() {
         if (!info.transition(DownloadStatus.PENDING, DownloadStatus.RUNNING)) {
-            return info; // отменена до старта
+            return info;
         }
+
+        info.setStartedAt(System.currentTimeMillis());
+
         try {
             downloadWithRetry();
             info.transition(DownloadStatus.RUNNING, DownloadStatus.COMPLETED);
@@ -48,7 +51,10 @@ public class DownloadTask implements Callable<DownloadInfo> {
         } catch (RuntimeException e) {
             info.setErrorMsg(e.toString());
             info.transition(DownloadStatus.RUNNING, DownloadStatus.FAILED);
+        } finally {
+            info.setFinishedAt(System.currentTimeMillis());
         }
+
         return info;
     }
 
@@ -121,6 +127,7 @@ public class DownloadTask implements Callable<DownloadInfo> {
 
         while (true) {
             attempt++;
+            info.incrementAttempts();
             info.setDownloadedBytes(0);
 
             try {
@@ -130,6 +137,7 @@ public class DownloadTask implements Callable<DownloadInfo> {
                 if (Thread.currentThread().isInterrupted()) {
                     throw new InterruptedException();
                 }
+
                 boolean errorIsTemporary = isTemporary(e);
                 boolean attemptsLeft = attempt < MAX_ATTEMPTS;
 
@@ -138,8 +146,10 @@ public class DownloadTask implements Callable<DownloadInfo> {
                 }
 
                 long pauseMs = 1000L * attempt;
+
                 System.out.println("Не удалось скачать файл по причине: " + e.getMessage()
                         + "\nПовтор через " + pauseMs / 1000 + " с");
+
                 Thread.sleep(pauseMs);
             }
         }

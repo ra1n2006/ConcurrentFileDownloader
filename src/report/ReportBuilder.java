@@ -43,9 +43,12 @@ public class ReportBuilder {
             report.append("Статус: ").append(status).append('\n');
             report.append("Загружено: ")
                     .append(info.getDownloadedBytes()).append(" байт\n");
+            report.append("Попыток: ").append(info.getAttempts()).append('\n');
+            report.append("Время загрузки: ")
+                    .append(info.getDurationMs()).append(" мс\n");
 
             if (info.getErrorMsg() != null) {
-                report.append("Ошибка: ")
+                report.append("Причина ошибки: ")
                         .append(info.getErrorMsg()).append('\n');
             }
 
@@ -68,6 +71,7 @@ public class ReportBuilder {
         }
 
         Files.createDirectories(outDir);
+
         Path reportPath = outDir.resolve("report.txt");
         Files.writeString(reportPath, report.toString());
 

@@ -3,6 +3,7 @@ package progress;
 import model.DownloadInfo;
 
 import java.util.Collection;
+import java.util.Locale;
 
 public class ProgressPrinter implements Runnable {
 
@@ -44,7 +45,7 @@ public class ProgressPrinter implements Runnable {
 
             if (total > 0) {
                 double percent = downloaded * 100.0 / total;
-                progress = String.format("%.1f%% (%d / %d байт)",
+                progress = String.format(Locale.ROOT, "%.1f%% (%d / %d байт)",
                         percent, downloaded, total);
             } else {
                 progress = downloaded + " байт";

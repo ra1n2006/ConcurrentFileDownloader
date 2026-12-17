@@ -1,8 +1,9 @@
+
 package model;
 
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
-
 
 public class DownloadInfo {
     private int id;
@@ -11,6 +12,10 @@ public class DownloadInfo {
     private volatile long totalBytes;
     private final AtomicLong downloadedBytes = new AtomicLong();
     private volatile String errorMsg;
+
+    private final AtomicInteger attempts = new AtomicInteger();
+    private volatile long startedAt;
+    private volatile long finishedAt;
 
     public DownloadInfo(int id, String url, DownloadStatus status) {
         this.id = id;
@@ -46,7 +51,7 @@ public class DownloadInfo {
         return totalBytes;
     }
 
-    /** Атомарный переход: меняет статус, только если сейчас он равен from. */
+    /** Атомарный переход между статусами. */
     public boolean transition(DownloadStatus from, DownloadStatus to) {
         return status.compareAndSet(from, to);
     }
@@ -61,5 +66,28 @@ public class DownloadInfo {
 
     public String getErrorMsg() {
         return errorMsg;
+    }
+
+    public void incrementAttempts() {
+        attempts.incrementAndGet();
+    }
+
+    public int getAttempts() {
+        return attempts.get();
+    }
+
+    public void setStartedAt(long startedAt) {
+        this.startedAt = startedAt;
+    }
+
+    public void setFinishedAt(long finishedAt) {
+        this.finishedAt = finishedAt;
+    }
+
+    public long getDurationMs() {
+        if (startedAt == 0 || finishedAt == 0) {
+            return 0;
+        }
+        return finishedAt - startedAt;
     }
 }

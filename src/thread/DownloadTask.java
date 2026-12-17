@@ -11,10 +11,12 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.net.http.HttpResponse;
 import java.nio.file.Path;
-import java.util.concurrent.Callable;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class DownloadTask implements Callable<DownloadInfo> {
 
@@ -25,6 +27,13 @@ public class DownloadTask implements Callable<DownloadInfo> {
             .connectTimeout(Duration.ofSeconds(10))
             .build();
     private static final int MAX_ATTEMPTS = 3;
+    private static final ScheduledExecutorService WATCHDOG =
+            Executors.newSingleThreadScheduledExecutor(r -> {
+                Thread t = new Thread(r, "watchdog");
+                t.setDaemon(true);
+                return t;
+            });
+    private static final int STALL_TICKS = 6;
 
     public DownloadTask(DownloadInfo info, Path path) {
         this.info = info;
@@ -58,10 +67,11 @@ public class DownloadTask implements Callable<DownloadInfo> {
         return info;
     }
 
-    private String parseFileName() {
-        String path = URI.create(info.getUrl()).getPath();
-        String name = (path == null) ? "" : path.substring(path.lastIndexOf('/') + 1);
-        return name.isBlank() ? "download_" + info.getId() : name;
+    private String safeFileName() {
+        String urlPath = URI.create(info.getUrl()).getPath();
+        String name = (urlPath == null) ? "" : urlPath.substring(urlPath.lastIndexOf('/') + 1);
+        name = name.replaceAll("[^A-Za-z0-9._-]", "_");
+        return info.getId() + "_" + (name.isEmpty() ? "download" : name);
     }
 
     private HttpResponse<InputStream> establishConnection() throws IOException, InterruptedException {
@@ -86,10 +96,12 @@ public class DownloadTask implements Callable<DownloadInfo> {
     public void download() throws IOException, InterruptedException {
         Files.createDirectories(path);
         HttpResponse<InputStream> response = establishConnection();
-        Path target = path.resolve(parseFileName());
+        String name = safeFileName();
+        Path target = path.resolve(name);
+        Path tmp = path.resolve(name + ".part");
 
         try (InputStream inputStream = response.body();
-             OutputStream outputStream = Files.newOutputStream(target)) {
+             OutputStream outputStream = Files.newOutputStream(tmp)) {
 
             byte[] chunks = new byte[16 * 1024];
             while (true) {
@@ -110,9 +122,11 @@ public class DownloadTask implements Callable<DownloadInfo> {
             }
 
         } catch (IOException | InterruptedException e) {
-            Files.deleteIfExists(target);
+            Files.deleteIfExists(tmp);
             throw e;
         }
+
+        Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
     }
 
     private static boolean isTemporary(IOException e) {

@@ -38,6 +38,9 @@ public class ProgressPrinter implements Runnable {
         System.out.println("\n--- Прогресс загрузок ---");
 
         for (DownloadInfo info : downloads) {
+            if (info.getStatus().finished()) {
+                continue;
+            }
             long downloaded = info.getDownloadedBytes();
             long total = info.getTotalBytes();
 

@@ -38,13 +38,20 @@ public class Main {
         List<String> invalidLines = readResult.invalidLines();
 
         DownloadManager manager = new DownloadManager(outDir);
-        Runtime.getRuntime().addShutdownHook(new Thread(manager::cancelAll));
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            manager.cancelAll();
+            try {
+                manager.awaitAll();
+            } catch (InterruptedException ignored) {
+            }
+        }));
 
         long startedAt = System.currentTimeMillis();
         manager.start(urls, n);
 
         Thread cli = new Thread(new CommandLineInterface(manager), "cli");
         cli.setDaemon(true);
+        cli.start();
 
         ProgressPrinter progressPrinter = new ProgressPrinter(manager.getAll());
         Thread progressThread = new Thread(progressPrinter, "progress-printer");

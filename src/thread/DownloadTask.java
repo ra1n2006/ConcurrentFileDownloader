@@ -103,17 +103,45 @@ public class DownloadTask implements Callable<DownloadInfo> {
         try (InputStream inputStream = response.body();
              OutputStream outputStream = Files.newOutputStream(tmp)) {
 
-            byte[] chunks = new byte[16 * 1024];
-            while (true) {
-                int bytesRead = inputStream.read(chunks);
-                if (bytesRead == -1) {
-                    break;
+            AtomicBoolean stalled = new AtomicBoolean();
+            long[] seen = {-1};
+            int[] idle = {0};
+            ScheduledFuture<?> guard = WATCHDOG.scheduleWithFixedDelay(() -> {
+                long now = info.getDownloadedBytes();
+                if (now == seen[0]) {
+                    idle[0]++;
+                } else {
+                    seen[0] = now;
+                    idle[0] = 0;
                 }
-                if (Thread.currentThread().isInterrupted()) {
-                    throw new InterruptedException();
+                if (idle[0] >= STALL_TICKS) {
+                    stalled.set(true);
+                    try {
+                        inputStream.close();
+                    } catch (IOException ignored) {
+                    }
                 }
-                outputStream.write(chunks, 0, bytesRead);
-                info.addDownloadedBytes(bytesRead);
+            }, 5, 5, TimeUnit.SECONDS);
+
+            try {
+                byte[] chunks = new byte[16 * 1024];
+                while (true) {
+                    int bytesRead = inputStream.read(chunks);
+                    if (bytesRead == -1) {
+                        break;
+                    }
+                    if (Thread.currentThread().isInterrupted()) {
+                        throw new InterruptedException();
+                    }
+                    outputStream.write(chunks, 0, bytesRead);
+                    info.addDownloadedBytes(bytesRead);
+                }
+            } finally {
+                guard.cancel(false);
+            }
+
+            if (stalled.get()) {
+                throw new IOException("Сервер перестал отправлять данные");
             }
 
             long total = info.getTotalBytes();
